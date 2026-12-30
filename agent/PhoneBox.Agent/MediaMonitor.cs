@@ -63,6 +63,7 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log, ConfigStore? config 
         finally
         {
             if (_mgr is not null) _mgr.CurrentSessionChanged -= SessionChanged;
+            _mgr = null; // a run after this one asks again and listens again (Supervised)
             Observe(null);
             _art.Clear();
         }

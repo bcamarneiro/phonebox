@@ -145,6 +145,8 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        _http.DefaultRequestHeaders.UserAgent.Clear(); // set again when it starts again after a failure (Supervised)
+        _http.DefaultRequestHeaders.Accept.Clear();
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("PhoneBox/" + AppPaths.Version);
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         CleanupOldFiles();

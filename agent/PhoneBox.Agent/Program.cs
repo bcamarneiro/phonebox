@@ -138,7 +138,7 @@ builder.Services.AddSingleton(sp => new IosUsbBridge(
     sp.GetRequiredService<ConfigStore>(),
     activeLanPort,
     sp.GetRequiredService<ILogger<IosUsbBridge>>()));
-builder.Services.AddHostedService(sp => sp.GetRequiredService<IosUsbBridge>());
+Supervise<IosUsbBridge>(builder.Services);
 builder.Services.AddSingleton<SpotifyControl>();
 MicrosoftTodo.ConfigureProtection(builder.Services);
 builder.Services.AddSingleton(sp => new MicrosoftTodo(configPath + ".todo-read",
@@ -148,10 +148,12 @@ builder.Services.AddSingleton(sp => new MicrosoftTodo(configPath + ".todo-read",
 builder.Services.AddSingleton<PlexControl>();
 builder.Services.AddSingleton<JellyfinMonitor>();
 builder.Services.AddSingleton<KodiMonitor>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<KodiMonitor>());
+Supervise<KodiMonitor>(builder.Services);
 AddMonitor<SonosMonitor>(builder.Services);
 builder.Services.AddSingleton<FreeboxMonitor>();
 builder.Services.AddSingleton<ControlDeck>();
+// not supervised: when its loop ends it closes its native sound part, so the same deck cannot run a second time. The loop
+// catches what a round throws
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ControlDeck>());
 builder.Services.AddSingleton<PushStore>();
 builder.Services.AddSingleton<StockService>();
@@ -180,7 +182,7 @@ if (OperatingSystem.IsMacOS())
 #endif
 #if !WINDOWS
 // Linux: the session's display variables, for an agent the user manager started before the desktop session was up
-if (OperatingSystem.IsLinux()) builder.Services.AddHostedService<SessionEnvironment>();
+if (OperatingSystem.IsLinux()) AddMonitor<SessionEnvironment>(builder.Services);
 // Linux: D-Bus notifications listener (forward system notifications to the panel)
 if (OperatingSystem.IsLinux())
 {
@@ -2842,11 +2844,16 @@ if (AppRestart.Requested && (AppRestart.Executable ?? Environment.ProcessPath) i
 }
 Environment.ExitCode = HostFailure.ExitCodeFor(restartUnderServiceManager, hostFailure.Failures.Count > 0);
 
-static void AddMonitor<T>(IServiceCollection s) where T : class, IHostedService
+static void AddMonitor<T>(IServiceCollection s) where T : BackgroundService
 {
     s.AddSingleton<T>();
-    s.AddHostedService(sp => sp.GetRequiredService<T>());
+    Supervise<T>(s);
 }
+
+// a service that fails starts again on its own, instead of stopping the agent (see Supervised)
+static void Supervise<T>(IServiceCollection s) where T : BackgroundService =>
+    s.AddHostedService(sp => new Supervised<T>(sp.GetRequiredService<T>(), sp.GetRequiredService<ILogger<T>>(),
+        sp.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping));
 
 /// <summary>Body of POST /api/pair/claim.</summary>
 internal sealed record PairClaim(string? Code);
