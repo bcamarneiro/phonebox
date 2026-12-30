@@ -124,16 +124,22 @@ test('changing the direction keeps the page on screen', async ({ page }) => {
 
 test.describe('with a real finger', () => {
   test.use({ hasTouch: true });
-  /** A quick slide of a finger from the middle of what the selector finds. */
+  /**
+   * A quick slide of a finger from the middle of what the selector finds. Its events carry their own times, 16 ms apart:
+   * on a slow runner the calls take longer than that, and the slide would become a slow drag, which turns nothing.
+   */
   async function touch(page, selector, dx, dy) {
     const b = await page.locator(selector).first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+    const from = Date.now() / 1000;
+    const send = (type, i) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: from + i * 0.016,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: x + dx * i / 8, y: y + dy * i / 8, id: 1 }] });
+    await send('touchStart', 0);
     for (let i = 1; i <= 8; i++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 8, y: y + dy * i / 8, id: 1 }] });
+      await send('touchMove', i);
       await page.waitForTimeout(16);
     }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await send('touchEnd', 9);
     await cdp.detach();
     await page.waitForTimeout(700);
   }
